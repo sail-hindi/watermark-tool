@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ur-Latn">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>Watermark lagane ka tool</title>
+<meta name="claude:search" content="A video watermark tool in Roman Urdu. You add one or several videos, type any name or add a logo, and stamp it as a faint overlay: centred, in a corner, slanted, tiled or moving. It shows a live preview, remembers client names, and exports MP4 files at the source resolution on iPhone, Android or a computer. Ice-blue page with a large phone-shaped preview and a pink button. Also a batch watermarker, logo stamper or video branding tool.">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:"Space Grotesk";src:url(grotesk.woff2) format("woff2");font-weight:500;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e6f5fa);--soft:light-dark(#c5e3ed,#0e3444);--card:light-dark(#f6fcfe,#0b2c3a);--dim:light-dark(#3c5a67,#a3c2ce);--hot:#ff2e7e;--hotink:light-dark(#c4105a,#ff7fb0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,5vw,42px)}h2{font-size:20px}p{margin:0}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.note a{color:inherit;font-weight:700}.note{background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:12px}
+.dim{color:var(--dim);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:1160px;margin:auto;padding:clamp(20px,4vw,44px) 16px 56px;display:grid;gap:24px clamp(24px,5vw,64px);grid-template-columns:minmax(0,1fr)}
+header{display:grid;gap:8px}
+#stage{position:relative;margin:auto;background:#031218;border-radius:22px;overflow:hidden;touch-action:none;cursor:grab;height:min(66vh,640px);aspect-ratio:9/16;max-width:100%}
+#stage:active{cursor:grabbing}#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.view{display:grid;gap:10px;align-content:start;text-align:center}
+.bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+@media(min-width:760px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}header{grid-column:1/-1}.view{position:sticky;top:20px;align-self:start}}
+.b{min-height:44px;padding:8px 16px;border:0;border-radius:12px;background:var(--soft)}
+.b[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<main>
+<header>
+<h1>Video par naam lagayein</h1>
+<p>Video chunein, naam likhein, aur usi resolution mein MP4 save karein. iPhone, Android aur computer, teenon par.</p>
+<p id="inapp" class="note" hidden>Yeh page is app ke andar khula hai, yahan video save nahi hogi. <a id="outlink" href="#">Browser mein kholein</a><br>Button na chale to upar menu (⋯) se browser mein kholein.</p>
+</header>
+<section class="view" aria-label="Preview">
+<div id="stage"><video id="vid" poster="poster.jpg" preload="none" muted loop playsinline></video><canvas id="ov"></canvas></div>
+<div class="bar"><button class="b" id="play" type="button">Rokein</button><button class="b" id="snd" type="button">Awaz kholein</button></div>
+<p class="dim">Naam ko ungli se khench kar kahin bhi rakh sakte hain.</p>
+</section>
+<style>
+.ctl{display:grid;gap:26px;align-content:start}.ctl section{display:grid;gap:12px}
+.pick{display:grid;place-items:center;min-height:64px;padding:12px;border:2px dashed var(--dim);border-radius:16px;text-align:center;font-weight:500;cursor:pointer}
+.pick:hover,.pick.on{background:var(--soft)}.pick:focus-within{outline:3px solid var(--hot)}
+.sr{position:absolute;width:1px;height:1px;opacity:0}
+#jobs{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+#jobs li{background:var(--card);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+#jobs li.sel{box-shadow:inset 0 0 0 2px var(--ink)}
+#jobs .t{background:none;border:0;padding:4px 0;text-align:start;min-height:44px}#jobs .t b,#jobs .t span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#jobs .t b{font-weight:500}#jobs .t span{white-space:normal}
+#jobs .wide{grid-column:1/-1}#jobs progress{grid-column:1/-1}progress{width:100%;height:8px;accent-color:var(--hot)}
+.err{grid-column:1/-1;color:var(--hotink);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.tx{flex:1 1 180px;width:100%;min-height:52px;padding:8px 14px;border:2px solid var(--ink);border-radius:12px;background:var(--card);font-size:19px}
+.lb{display:inline-grid;place-items:center;cursor:pointer;position:relative}.lb:focus-within{outline:3px solid var(--hot)}
+.b{max-width:100%;overflow-wrap:anywhere}#fonts .b{font-size:20px;line-height:1.3}#fonts .u{line-height:2.3;padding-block:2px}
+details{background:var(--card);border-radius:16px;padding:0 14px}details[open]{padding-bottom:14px}details>*+*{margin-top:12px}
+summary{display:flex;align-items:center;gap:10px;min-height:56px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"+";font-size:24px}[open]>summary::after{content:"–"}summary span{margin-inline-start:auto;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:300px}#grid button{display:grid;min-height:52px;padding:9px}#grid i{width:16px;height:8px;border-radius:3px;background:currentColor}
+.nm{flex:1 1 120px;display:grid;gap:4px;font-size:14px}#tmx{display:grid;gap:12px}[hidden]{display:none!important}[inert]{opacity:.5}#undo .b{color:var(--ink);margin-inline-start:8px}
+.sl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.4em;gap:12px;align-items:center;min-height:44px}.sl output{text-align:end;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:32px;accent-color:var(--hot)}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1.5px var(--dim);padding:0}.sw[aria-pressed=true]{box-shadow:0 0 0 4px var(--hot)}.own{display:inline-flex;align-items:center;gap:10px;cursor:pointer}.own.on{box-shadow:0 0 0 3px var(--hot)}.own input{width:34px;height:30px;padding:0;border:0;background:none;cursor:pointer}
+.go{min-height:58px;border:0;border-radius:16px;background:var(--hot);color:#22000e;font-weight:700;font-size:18px}.go:disabled{opacity:.55;cursor:default}
+.save{background:var(--ink);color:var(--bg);font-weight:500}
+</style>
+<div class="ctl">
+<section>
+<h2>Videos</h2>
+<label class="pick" id="drop"><span>Video chunein (ek ya zyada)</span><input class="sr" id="files" type="file" accept="video/*" multiple></label>
+<ul id="jobs"></ul>
+</section>
+<section>
+<h2>Client ki setting</h2>
+<p class="dim" id="pn"></p>
+<div class="row" id="pres"></div>
+<div class="row" id="pact"></div>
+<div class="row"><input class="tx" id="cname" type="text" maxlength="40" dir="auto" autocomplete="off" aria-label="Client ka naam" placeholder="Client ka naam"><button class="b" id="csave" type="button"></button></div>
+<p class="note" id="undo" role="status" hidden><span></span> <button class="b" type="button">Wapas layein</button></p>
+</section>
+<section class="lk">
+<h2>Naam aur logo</h2>
+<div class="row"><input class="tx" id="name" type="text" maxlength="60" dir="auto" autocomplete="off" aria-label="Watermark ka naam" placeholder="Video par kya likhna hai"></div>
+<div class="row"><label class="b lb">Logo lagayein<input class="sr" id="logo" type="file" accept="image/*"></label><button class="b" id="nologo" type="button" hidden>Logo hatayein</button><button class="b" id="all" type="button" hidden>Yeh naam sab videos par</button></div>
+</section>
+<details class="lk"><summary><h2>Font</h2><span id="fs"></span></summary>
+<div class="row" id="fonts"></div>
+<label class="b lb">Apna font<input class="sr" id="ownf" type="file" accept=".ttf,.otf,.woff2"></label>
+</details>
+<section class="lk">
+<h2>Andaz</h2>
+<div class="row" id="styles"></div>
+</section>
+<details class="lk" id="jag"><summary><h2>Jagah</h2><span id="js"></span></summary>
+<div id="grid" role="group" aria-label="Jagah"></div>
+<p class="dim">Reels aur Shorts par neeche aur dayen taraf ka hissa app ke apne buttons ke peeche chhup sakta hai.</p>
+</details>
+<section class="lk">
+<h2>Rang, gehrai aur size</h2>
+<div><p id="colt" style="margin-bottom:8px">Watermark ka rang</p><div class="row" role="group" aria-labelledby="colt"><span class="row" id="cols"></span><label class="b own" id="ownw">Apna rang <input id="own" type="color" value="#ffffff"></label></div></div>
+<div class="sl"><label for="op">Kitna gehra</label><input id="op" type="range" min="5" max="90"><output id="opo"></output></div>
+<div class="sl"><label for="sz">Size</label><input id="sz" type="range" min="2" max="24" step=".5"><output id="szo"></output></div>
+</section>
+<details class="lk"><summary><h2>Kab dikhe</h2><span id="ts"></span></summary>
+<div class="row" id="tms"></div>
+<div id="tmx">
+<div class="row"><label class="nm">Shuru (second)<input class="tx" id="ta" type="number" inputmode="decimal" min="0" step="any"></label><label class="nm">Khatam (second)<input class="tx" id="tb" type="number" inputmode="decimal" min="0" step="any"></label></div>
+<p class="dim" id="tn"></p>
+<div class="sl"><label for="fi">Ahista aaye</label><input id="fi" type="range" min="0" max="3" step=".1"><output id="fio"></output></div>
+<div class="sl"><label for="fo">Ahista jaye</label><input id="fo" type="range" min="0" max="3" step=".1"><output id="foo"></output></div>
+</div>
+</details>
+<section class="lk">
+<h2>Quality</h2>
+<div class="row" id="quals"></div>
+<p class="dim" id="qn"></p>
+</section>
+<section>
+<button class="go" id="go" type="button">Watermark lagayein</button>
+<p class="dim" id="msg" role="status">Video kahin upload nahi hoti, sara kaam isi phone ya computer par hota hai.</p>
+<p class="dim"><b>WhatsApp par bhejte waqt</b> video ko <b>Document</b> bana kar bhejein. Aam tareeqe se bhejne par WhatsApp khud quality kam kar deta hai.</p>
+</section>
+</div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),claudeFrame=!!window.claude,IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// the video engine is big, so it loads after the page is already on screen
+let MB=window.Mediabunny,libp=null;const lib=()=>libp||(libp=new Promise((ok,no)=>{const t=document.createElement('script');t.src='mediabunny.js';t.onload=()=>ok(MB=window.Mediabunny);t.onerror=()=>{libp=null;no(Error('net'))};document.head.append(t)}));
+if(/Instagram|FBAN|FBAV|FB_IAB/.test(navigator.userAgent)){ // opened inside Instagram or Facebook: go to the real browser
+  const here=location.host+location.pathname,droid=/Android/i.test(navigator.userAgent),to=droid?`intent://${here}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(location.href)};end`:'x-safari-https://'+here;
+  $('inapp').hidden=false;$('outlink').href=to;$('outlink').textContent=droid?'Chrome mein kholein':'Safari mein kholein';
+  addEventListener('load',()=>setTimeout(()=>{try{if(droid&&!sessionStorage.wmout){sessionStorage.wmout=1;location.href=to}}catch{}},250))}
+const STY=[['mid','Darmiyan'],['corner','Kona'],['slant','Tirchha'],['tile','Har jagah'],['move','Chalta hua']],QUA=[['best','Behtareen'],['small','Chhoti file']],COL=[['#ffffff','Safed'],['#000000','Kala'],['#ffd257','Sunehra'],['#e02b3c','Laal'],['#1f9d61','Sabz'],['#2f7de1','Neela'],['#ff7eb6','Gulabi']],light=h=>{const n=parseInt(h.slice(1),16);return(n>>16)*.299+(n>>8&255)*.587+(n&255)*.114>110};
+const POS=['Upar bayen','Upar beech','Upar dayen','Beech bayen','Bilkul beech','Beech dayen','Neeche bayen','Neeche beech','Neeche dayen'];
+// built-in fonts: key, label, weight, file, 1 = Urdu
+const FN=[['inter','Inter',700,'inter700'],['poppins','Poppins',600],['playfair','Playfair',700],['bebas','Bebas Neue',400],['pacifico','Pacifico',400],['nast','نستعلیق',700,0,1],['gulzar','گلزار',400,0,1],['naskh','نسخ',700,0,1]];
+// a "look" is everything about one mark. Every video and every client preset has its own copy
+const DEF={name:'Aap ka naam',style:'mid',op:26,sz:7.5,col:'#ffffff',x:.5,y:.5,pos:4,logo:null,fe:'inter',fu:'nast',tm:'all',a:0,b:5,fi:.5,fo:.5,pid:0};
+let S={q:'best',L:{...DEF},presets:[],fonts:[]},kept=false;
+const KEY='wm3',uid=c=>c+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
+try{const n=JSON.parse(localStorage.getItem(KEY)),o=n?null:JSON.parse(localStorage.getItem('wm2'));
+  if(n){Object.assign(S,n);S.L={...DEF,...n.L};kept=true}
+  else if(o){ // the version before this one kept only names: each becomes a simple preset
+    const L={...DEF};for(const k of['name','style','op','sz','col','x','y'])if(o[k]!=null)L[k]=o[k];
+    L.pos=L.x===.5&&L.y===.5?4:L.style==='corner'&&L.x===1&&L.y===.06?2:null;if(L.style==='corner')L.style='mid';
+    if(o.q)S.q=o.q;S.L=L;S.presets=(o.clients||[]).map(n=>{const id=uid('p');return{id,n,L:{...L,name:n,pid:id}}})}}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{return false}};
+let jobs=[{id:0,title:'Namoona video',src:'sample.mp4',L:{...S.L}}],sel=0,nid=1,busy=false,stop=null,dl=null,hold=false;
+const job=()=>jobs.find(j=>j.id===sel)||jobs[0],sig=L=>JSON.stringify({...L,pid:0,q:S.q}),old=j=>j.done&&j.sig!==sig(j.L);
+const urdu=s=>/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]/.test(s),fkey=L=>urdu(L.name)?L.fu:L.fe;
+const put=o=>{const j=job();Object.assign(j.L,o);S.L={...j.L};save();look()};
+
+// ---- logos and the user's own fonts live in IndexedDB; without it they last until the page closes
+let dbp;const db=(m,f)=>(dbp||=new Promise((ok,no)=>{setTimeout(no,3000,Error('db'));const r=indexedDB.open('wm',1);r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})).then(d=>new Promise((ok,no)=>{const t=d.transaction('a',m),q=f(t.objectStore('a'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)}));
+const A={},P={},bad={};   // ready things, things on their way, things that failed
+const img=b=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(b)});
+async function use(k,r){if(k[0]==='l')A[k]=await img(new Blob([r.b],{type:r.t}));else{const f=await new FontFace('wm-'+k,r.b).load();document.fonts.add(f);A[k]=f}}
+const load=k=>P[k]||=(async()=>{const f=FN.find(f=>f[0]===k);
+  if(f){const x=new FontFace('wm-'+k,`url(${f[3]||k}.woff2)`,{weight:f[2]});await x.load().catch(()=>{throw Error('net')});document.fonts.add(x);A[k]=x;return}
+  const r=await db('readonly',s=>s.get(k)).catch(()=>{});if(!r)throw Error('gone');await use(k,r)})().then(()=>look(),e=>{delete P[k];if(e.message!=='net'){lost(k);e=Error('gone')}throw e});
+const need=L=>[L.name&&fkey(L),L.logo].filter(k=>k&&!A[k]),prep=L=>Promise.all(need(L).map(load));
+function lost(k){for(const L of[S.L,...jobs.map(j=>j.L)]){if(L.logo===k)L.logo=null;if(L.fe===k)L.fe='inter';if(L.fu===k)L.fu='nast'}say('Logo ya font is phone mein nahi mila. Dobara lagayein.');draw();look()}
+const keepA=(k,r)=>db('readwrite',s=>s.put(r,k)).catch(()=>say('Yeh cheez phone mein mehfooz nahi ho saki. Page band karne tak chalegi.'));
+async function tidy(){ // drop logos no look uses any more, once they are a day old
+  const on=JSON.stringify(S);for(const k of await db('readonly',s=>s.getAllKeys()))if(!on.includes(k)&&Date.now()-parseInt(k.slice(1),36)>864e5)await db('readwrite',s=>s.delete(k))}
+
+// ---- the mark, painted once at full strength, then laid on with one opacity
+let cache={};
+function mark(L,W,mx,cc){
+  const k=[L.name,W,mx,L.sz,L.col,L.logo,fkey(L)].join('|');if(cc.k===k)return cc.m;
+  const u=urdu(L.name),key=fkey(L),wt=FN.find(f=>f[0]===key)?.[2]||400,im=A[L.logo],c=document.createElement('canvas'),g=c.getContext('2d');
+  let px=Math.max(8,W*L.sz/100*(u?1.25:1)),l=0,r=0,up=0,dn=0;
+  const set=()=>{g.font=`${wt} ${px}px "wm-${key}",${u?'serif':'system-ui,sans-serif'}`;g.textAlign='center';g.textBaseline='alphabetic';g.direction=u?'rtl':'ltr'};
+  const size=()=>{set();const m=g.measureText(L.name);l=m.actualBoundingBoxLeft;r=m.actualBoundingBoxRight;up=m.actualBoundingBoxAscent;dn=m.actualBoundingBoxDescent};
+  if(L.name){size();if(l+r>mx){px*=mx/(l+r);size()}}   // the real ink box, so tall Urdu is never cut
+  const lh=im?px*2.6:0,lw=im?lh*im.width/im.height:0,gap=im&&L.name?px*.3:0,p=Math.ceil(px*.4),w=Math.max(l+r,lw),h=lh+gap+up+dn;
+  c.width=Math.ceil(w)+p*2;c.height=Math.ceil(h)+p*2;
+  g.shadowColor=light(L.col)?'rgba(0,0,0,.55)':'rgba(255,255,255,.6)';g.shadowBlur=px*.12;
+  if(im)g.drawImage(im,(c.width-lw)/2,p,lw,lh);
+  if(L.name){set();g.fillStyle=L.col;g.fillText(L.name,c.width/2+(l-r)/2,p+lh+gap+up)}
+  cc.k=k;return cc.m={c,w,h,row:(L.name?px*(u?2.5:1.3):0)+lh+px*.8}}
+// when the mark shows. Preview and saved video both ask here
+function span(L,d=Infinity){let a=L.a,b=L.b;if(b>d){if(a>d-.1)a=Math.max(0,d-(b-a));b=d}const s=L.fi+L.fo,k=s>b-a?(b-a)/s:1;return{a,b,i:L.fi*k,o:L.fo*k}}
+function seen(L,t,d){if(L.tm!=='some')return 1;const s=span(L,d);return t<s.a||t>=s.b?0:Math.min(1,s.i?(t-s.a)/s.i:1,s.o?(s.b-t)/s.o:1)}
+const SPOT=[[.26,.2],[.74,.38],[.3,.56],[.7,.72],[.5,.46]],EDGE=.04;
+function paint(g,W,H,L,t,d,cc){
+  const vis=seen(L,t,d);if(!vis||(!L.name&&!A[L.logo]))return;const fit=1-2*EDGE,m=mark(L,Math.min(W,H),W*fit,cc),c=m.c;
+  const an=L.style==='slant'?-.5:0,co=Math.cos(an),si=Math.abs(Math.sin(an)),bw=m.w*co+m.h*si,bh=m.w*si+m.h*co;let k=Math.min(1,W*fit/bw,H*fit/bh);
+  g.save();g.globalAlpha=L.op/100*vis;
+  const lay=(x,y)=>{g.translate(x,y);g.rotate(an);g.drawImage(c,-c.width*k/2,-c.height*k/2,c.width*k,c.height*k)},cl=(v,b,T)=>Math.max(b/2,Math.min(T-b/2,v*T));
+  if(L.style==='tile'){k*=.62;const w=c.width*k,h=c.height*k,dx=w*1.35,dy=Math.max(m.row*k*2,H*.12);g.translate(W/2,H/2);g.rotate(-.42);const R=Math.hypot(W,H)/2;let r=0;for(let y=-R;y<R+dy;y+=dy,r++)for(let x=-R-dx+(r%2)*dx/2;x<R+dx;x+=dx)g.drawImage(c,x-w/2,y-h/2,w,h)}
+  else if(L.style==='move'){const n=4,i=Math.floor(t/n),f=t/n-i,e=f>.88?(f-.88)/.12:0,a=SPOT[i%5],b=SPOT[(i+1)%5],q=e*e*(3-2*e);lay(cl(a[0]+(b[0]-a[0])*q,bw*k,W),cl(a[1]+(b[1]-a[1])*q,bh*k,H))}
+  else if(L.pos!=null)lay(W*EDGE+bw*k/2+(W*fit-bw*k)*(L.pos%3)/2,H*EDGE+bh*k/2+(H*fit-bh*k)*Math.floor(L.pos/3)/2);
+  else if(an)lay(L.x*W,L.y*H);
+  else lay(cl(L.x,bw*k,W),cl(L.y,bh*k,H));
+  g.restore()}
+
+// ---- preview
+const vid=$('vid'),ov=$('ov'),len=j=>j.dur||(j.id===sel&&isFinite(vid.duration)&&vid.duration)||undefined;
+function look(){const w=ov.clientWidth,h=ov.clientHeight,d=Math.min(2,devicePixelRatio||1),L=job().L;if(!w)return;if(ov.width!==Math.round(w*d)){ov.width=Math.round(w*d);ov.height=Math.round(h*d)}const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.height);
+  const n=need(L);if(n.length){if(!n.some(k=>P[k]||bad[k]))prep(L).catch(e=>{if(e.message==='net'){n.forEach(k=>bad[k]=1);say('Font nahi aaya. Net on kar ke font dobara chunein.')}});return}
+  paint(g,ov.width,ov.height,hold?{...L,tm:'all'}:L,vid.currentTime,len(job()),cache)}
+let raf=0;const loop=()=>{cancelAnimationFrame(raf);look();if((job().L.style==='move'||job().L.tm==='some')&&!vid.paused)raf=requestAnimationFrame(loop)};
+vid.addEventListener('seeked',()=>look());
+vid.addEventListener('loadedmetadata',()=>{if(vid.videoWidth){const r=vid.videoWidth/vid.videoHeight;$('stage').style.aspectRatio=r;$('stage').style.height=r>1?'auto':'';$('stage').style.width=r>1?'100%':''}ov.width=0;look();times()});
+vid.addEventListener('play',()=>{$('play').textContent='Rokein';loop()});vid.addEventListener('pause',()=>{$('play').textContent='Chalayein'});
+const ro=new ResizeObserver(()=>{ov.width=0;look()});ro.observe($('stage'));
+$('play').onclick=()=>vid.paused?vid.play().catch(()=>{}):vid.pause();
+$('snd').onclick=()=>{vid.muted=!vid.muted;$('snd').textContent=vid.muted?'Awaz kholein':'Awaz band karein'};
+const drag=e=>{const r=$('stage').getBoundingClientRect(),L=job().L;if(busy||L.style==='tile'||L.style==='move')return;let x=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));if(Math.abs(x-.5)<.025)x=.5;if(Math.abs(y-.5)<.018)y=.5;hold=true;L.x=x;L.y=y;L.pos=null;look()};
+$('stage').onpointerdown=e=>{$('stage').setPointerCapture(e.pointerId);drag(e);$('stage').onpointermove=drag};$('stage').onpointerup=$('stage').onpointercancel=()=>{$('stage').onpointermove=null;if(hold){hold=false;put({});draw()}};
+
+// ---- drawing the controls
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const btn=(t,on,f,p={})=>{const b=el('button',{className:'b',type:'button',textContent:t,onclick:f,...p});if(on!=null)b.setAttribute('aria-pressed',!!on);return b};
+const set=o=>{put(o);draw();loop()};
+function draw(){
+  const L=job().L;$('name').value.trim()!==L.name&&($('name').value=L.name);
+  const on={mid:L.style==='mid'&&L.pos===4,corner:L.style==='mid'&&[0,2,6,8].includes(L.pos)};
+  $('styles').replaceChildren(...STY.map(([k,n])=>btn(n,on[k]??L.style===k,()=>set(k==='mid'||k==='slant'?{style:k,x:.5,y:.5,pos:4}:k==='corner'?{style:'mid',pos:2}:{style:k}))));
+  $('cols').replaceChildren(...COL.map(([k,n])=>{const b=btn('',L.col===k,()=>set({col:k}),{className:'sw',title:n,ariaLabel:n+' rang'});b.style.background=k;return b}));
+  $('own').value=L.col;$('ownw').classList.toggle('on',!COL.some(c=>c[0]===L.col));
+  $('quals').replaceChildren(...QUA.map(([k,n])=>btn(n,S.q===k,()=>{S.q=k;save();draw()})));
+  $('qn').textContent=S.q==='best'?'Resolution aur fps asal jaise. File bari hogi, lekin quality mehfooz rahegi.':'Resolution aur fps asal jaise, lekin file chhoti. Tez harkat mein halka farq aa sakta hai.';
+  $('op').value=L.op;$('opo').textContent=L.op+'%';$('sz').value=L.sz;$('szo').textContent=L.sz;
+  $('jag').hidden=L.style==='tile'||L.style==='move';$('js').textContent=POS[L.pos]||'Apni jagah';
+  $('grid').replaceChildren(...POS.map((n,i)=>{const b=btn('',L.pos===i,()=>set({pos:i}),{title:n,ariaLabel:n});b.append(el('i'));b.style.placeItems=['start','center','end'][i/3|0]+' '+['start','center','end'][i%3];return b}));
+  $('nologo').hidden=!L.logo;$('all').hidden=jobs.length<2;
+  for(const e of document.querySelectorAll('.lk'))e.inert=!!busy;$('pres').parentNode.inert=!!busy;
+  fonts();times();clients();list();$('go').textContent=busy?'Band karein':jobs.length>1?`${jobs.length} videos par lagayein`:'Watermark lagayein'}
+// a font is fetched only when it is chosen or when its button is on screen
+const face=b=>{b.style.fontFamily=`"wm-${b.k}",system-ui`;b.style.fontWeight=b.w},io=new IntersectionObserver(es=>{for(const{target:b,isIntersecting:i}of es)if(i){io.unobserve(b);load(b.k).then(()=>face(b),()=>{})}});
+function fonts(){const L=job().L,u=urdu(L.name),f=u?'fu':'fe',all=[...FN.filter(q=>!!q[4]===u),...S.fonts.filter(q=>u?q.u:q.e).map(q=>[q.id,q.n,400])];
+  $('fs').textContent=(all.find(q=>q[0]===L[f])||all[0])[1];io.disconnect();
+  $('fonts').replaceChildren(...all.map(([k,n,w])=>{const b=btn(n,L[f]===k,()=>{delete bad[k];set({[f]:k})});b.k=k;b.w=w;b.classList.toggle('u',u);A[k]?face(b):io.observe(b);return b}))}
+$('ownf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const k=uid('f'),r={b:await f.arrayBuffer()};
+  try{await use(k,r)}catch{say('Yeh font file nahi khuli. TTF, OTF ya WOFF2 chunein.');return}
+  P[k]=Promise.resolve();await Promise.all(['nast','naskh'].map(load)).catch(()=>{});const g=el('canvas').getContext('2d'),w=(s,b)=>{g.font=`40px "wm-${k}",${b}`;return g.measureText(s).width},has=(s,a,b)=>w(s,a)===w(s,b);
+  const q={id:k,n:f.name.replace(/\.[^.]+$/,''),u:has('ا ب ک گ ی ے ٹ','wm-nast','wm-naskh'),e:has('AWimgz','monospace','serif')},u=urdu(job().L.name);
+  if(!q.u&&!q.e){say('Is font mein Urdu ya English ke huroof nahi hain.');return}
+  await keepA(k,r);S.fonts.push(q);set({...(q.e&&(!u||!q.u)&&{fe:k}),...(q.u&&(u||!q.e)&&{fu:k})});say((u?q.u:q.e)?'Aap ka font lag gaya.':`Yeh font sirf ${q.u?'Urdu':'English'} naam par chalega.`)};
+
+// ---- when it shows
+const n1=v=>+(+v).toFixed(2);
+function times(){const L=job().L,d=len(job()),s=span(L,d),some=L.tm==='some';
+  $('ts').textContent=some?`${n1(s.a)} se ${n1(s.b)} second`:'Poori video';
+  $('tms').replaceChildren(btn('Poori video',!some,()=>set({tm:'all'})),btn('Kuch der',some,()=>set({tm:'some'})));$('tmx').hidden=!some;
+  $('ta').value=n1(s.a);$('tb').value=n1(s.b);$('tn').textContent=d?`Yeh video ${n1(d)} second ki hai.`:'';
+  for(const k of['fi','fo']){$(k).value=L[k];$(k+'o').textContent=L[k]+' s'}}
+const when=(k,v)=>{const d=len(job())||Infinity,s=span(job().L,d);let{a,b}=s;v=parseFloat(v);if(v>=0){
+  if(k==='a'){const n=b-a;a=Math.min(v,Math.max(0,d-.1));if(b<=a)b=Math.min(d,a+n)}else b=Math.min(d,Math.max(v,a+.1));
+  put({a:Math.floor(a*100)/100,b});try{vid.currentTime=Math.max(0,k==='a'?a-.5:b-1)}catch{}}draw()};
+$('ta').onchange=e=>when('a',e.target.value);$('tb').onchange=e=>when('b',e.target.value);
+for(const k of['fi','fo'])$(k).oninput=e=>{put({[k]:+e.target.value});$(k+'o').textContent=e.target.value+' s';list()};
+
+// ---- client presets
+let gone=null,ren=null;const preset=()=>S.presets.find(p=>p.id===job().L.pid);
+const kept2=t=>{say(save()?t:'Phone mein jagah band hai. Yeh setting page band karne tak chalegi.');draw()};
+function clients(){const p=preset(),L=job().L;
+  $('pn').textContent=S.presets.length?'Client chunein, us ka poora andaz chuni hui video par lag jayega.':'Naam, logo, font aur rang set karein, phir client ke naam se save kar lein.';
+  $('pres').replaceChildren(...S.presets.map(q=>btn(q.n,q===p,()=>{ren=null;set({...DEF,...q.L,pid:q.id})},{dir:'auto'})));
+  const a=[];if(p){if(sig(p.L)!==sig(L))a.push(btn('Update karein',null,()=>{p.L={...L};kept2(`${p.n} ki setting update ho gayi.`)}));
+    a.push(btn('Naam badlein',null,()=>{ren=p.id;draw();$('cname').value=p.n;$('cname').focus()}),btn('Hatayein',null,()=>{gone={p,i:S.presets.indexOf(p)};ren=null;S.presets=S.presets.filter(q=>q!==p);save();draw()}))}
+  if(jobs.length>1)a.push(btn('Sab videos par',null,()=>{for(const j of jobs)j.L={...L};draw();say('Yeh setting sab videos par lag gayi.')}));
+  $('pact').replaceChildren(...a);$('csave').textContent=ren?'Naam save karein':'Setting save karein';
+  $('undo').hidden=!gone;if(gone)$('undo').firstChild.textContent=gone.p.n+' hata diya.'}
+$('undo').lastElementChild.onclick=()=>{S.presets.splice(gone.i,0,gone.p);gone=null;save();draw()};
+$('csave').onclick=()=>{const n=$('cname').value.trim(),q=S.presets.find(p=>p.n===n&&p.id!==ren);
+  if(!n){say('Pehle client ka naam likhein.');$('cname').focus();return}if(q){say('Is naam ki setting pehle se hai. Usay chun kar Update karein dabayein.');return}
+  $('cname').value='';const r=S.presets.find(p=>p.id===ren);ren=null;if(r){r.n=n;kept2('Naam badal gaya.');return}
+  const id=uid('p');put({pid:id});S.presets.push({id,n,L:{...job().L}});kept2(`${n} ki setting save ho gayi.`)};
+$('cname').onkeydown=e=>{if(e.key==='Enter')$('csave').click()};
+addEventListener('storage',e=>{if(e.key===KEY&&e.newValue)try{const n=JSON.parse(e.newValue);S.presets=n.presets;S.fonts=n.fonts;draw()}catch{}}); // changed in another tab
+function list(){$('jobs').replaceChildren(...jobs.map(j=>{
+  const li=el('li',{className:j.id===sel?'sel':''},el('button',{className:'t',type:'button',onclick(){pick(j.id)}},el('b',{textContent:j.title}),el('span',{className:'dim',textContent:j.done?`Tayyar: ${j.out}, ${(j.done.size/1048576).toFixed(1)} MB`:[j.info,j.L.name||'Sirf logo'].filter(Boolean).join(', ')})));
+  if(j.done){li.append(el('button',{className:'b save',type:'button',textContent:'Save karein',onclick(){give(j)}}));if(!claudeFrame&&!IOS&&canShare(j))li.append(el('button',{className:'b wide',type:'button',textContent:'Kisi ko bhejein',onclick(){share(j)}}))}
+  else if(!busy&&jobs.length>1)li.append(el('button',{className:'b',type:'button',textContent:'Hatayein',onclick(){drop(j.id)}}));
+  if(old(j))li.append(el('p',{className:'err',textContent:'Yeh purani setting wali video hai. Nayi setting ke liye neeche wala bara button dobara dabayein.'}));
+  if(j.p!=null&&!j.done)li.append(j.bar=el('progress',{max:1,value:j.p}));
+  if(j.hdr&&!j.done)li.append(el('p',{className:'err',textContent:'Yeh HDR video hai. Watermark ke baad rang thore sade ho sakte hain, resolution wahi rahegi.'}));
+  if(j.err)li.append(el('p',{className:'err',textContent:j.err}));return li}))}
+function pick(id){sel=id;const j=job();if(!vid.src||!vid.src.endsWith(j.src)){vid.src=j.src;vid.play().catch(()=>{})}ren=null;draw();loop()}
+function drop(id){const j=jobs.find(q=>q.id===id);if(j.file)URL.revokeObjectURL(j.src);free(j);jobs=jobs.filter(q=>q.id!==id);if(sel===id)pick(jobs[0].id);else draw()}
+function add(fs){const v=[...fs].filter(f=>f.type.startsWith('video/')||/\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name));if(!v.length||busy)return;jobs=jobs.filter(j=>j.file);for(const f of v)jobs.push({id:nid++,title:f.name,file:f,src:URL.createObjectURL(f),L:{...S.L}});jobs.forEach(peek);pick(jobs[jobs.length-v.length].id)}
+// what the video really is, read from the file itself
+const wh=(w,h)=>`${w}×${h}`,openIn=b=>new MB.Input({source:new MB.BlobSource(b),formats:MB.ALL_FORMATS});
+async function facts(b){await lib();const i=openIn(b),v=await i.getPrimaryVideoTrack();if(!v)throw Error('novideo');const w=await v.getDisplayWidth(),h=await v.getDisplayHeight(),p=await v.computePacketStats(120),dur=await i.computeDuration();let hdr=false;try{hdr=await v.hasHighDynamicRange()}catch{}return{i,v,w,h,dur,hdr,fps:Math.min(240,Math.max(1,p.averagePacketRate||30)),bps:b.size*8/Math.max(dur,.1)}}
+async function peek(j){if(j.info||!j.file)return;try{const f=await facts(j.file);j.info=wh(f.w,f.h)+', '+Math.round(f.fps)+' fps';j.hdr=f.hdr;j.dur=f.dur}catch{j.info=''}list();if(j===job()&&!$('tmx').contains(document.activeElement))times()}
+$('files').onchange=e=>{add(e.target.files);e.target.value=''};
+for(const n of['dragover','dragleave','drop'])addEventListener(n,e=>{e.preventDefault();$('drop').classList.toggle('on',n==='dragover');if(n==='drop')add(e.dataTransfer.files)});
+$('name').oninput=e=>{const k=fkey(job().L);put({name:e.target.value.trim()});if(k!==fkey(job().L))fonts();clients();list()};
+$('all').onclick=()=>{const n=job().L.name;for(const j of jobs)j.L.name=n;draw()};
+$('op').oninput=e=>{put({op:+e.target.value});$('opo').textContent=e.target.value+'%';list()};$('sz').oninput=e=>{put({sz:+e.target.value});$('szo').textContent=e.target.value;list()};
+for(const i of['op','sz','fi','fo'])$(i).onchange=()=>clients();
+$('own').oninput=e=>{put({col:e.target.value});for(const b of $('cols').children)b.setAttribute('aria-pressed',false);$('ownw').classList.add('on');list()};$('own').onchange=()=>clients();
+$('logo').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const i=await img(f),w=i.width||512,h=i.height||512,s=Math.min(1,1024/Math.max(w,h)),c=el('canvas',{width:Math.max(1,Math.round(w*s)),height:Math.max(1,Math.round(h*s))});c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);
+    const b=await new Promise(ok=>c.toBlob(ok)),k=uid('l'),r={b:await b.arrayBuffer(),t:b.type};await use(k,r);P[k]=Promise.resolve();await keepA(k,r);set({logo:k})}catch{say('Yeh tasveer nahi khuli. PNG ya JPG chunein.')}};
+$('nologo').onclick=()=>set({logo:null});
+const say=t=>{$('msg').textContent=t};
+
+// ---- long videos go to the phone's storage. Each tab holds a lock, so leftovers of closed tabs can be cleared safely
+const TAB='wm-'+uid('t');let nf=0,lk=null;
+async function onDisk(n){
+  const q=await navigator.storage.estimate();if(q.quota-q.usage<n*1.2)throw Error('full');
+  await(lk||=new Promise((ok,no)=>navigator.locks.request(TAB,()=>{ok();return new Promise(()=>{})}).catch(no)));
+  const d=await navigator.storage.getDirectory(),name=TAB+'-'+nf+++'.mp4',f=await d.getFileHandle(name,{create:true});let w,k;
+  const drop=async()=>{k&&k.terminate();for(let i=0;i<20;i++)try{return await d.removeEntry(name)}catch(e){if(e.name==='NotFoundError')return;await new Promise(r=>setTimeout(r,300))}};
+  try{if(f.createWritable)w=await f.createWritable();else{k=new Worker('disk.js');
+    const ask=m=>new Promise((ok,no)=>{k.onmessage=e=>e.data?no(new DOMException('disk',e.data)):ok();k.onerror=()=>no(Error('disk'));k.postMessage(m)});
+    await ask({name});w=new WritableStream({write:c=>ask({p:c.position,b:c.data}),close:()=>ask({end:1}).finally(()=>k.terminate()),abort:()=>k.terminate()})}}catch(e){drop();throw e}
+  return{f,w,drop}}
+async function sweep(){const d=await navigator.storage.getDirectory(),on=(await navigator.locks.query()).held.map(l=>l.name+'-');for await(const n of d.keys())if(/^wm-.*\.mp4$/.test(n)&&!on.some(o=>n.startsWith(o)))await d.removeEntry(n).catch(()=>{})}
+// forget a finished video, but leave a download that has just begun a minute to finish
+const free=j=>{const k=j.disk;j.disk=j.done=null;if(k)setTimeout(k.drop,Math.max(0,(j.saved||0)+6e4-Date.now()))};
+addEventListener('beforeunload',e=>{if(busy)e.preventDefault()});
+
+// ---- stamping a video: every frame is redrawn with the mark, the sound is copied untouched
+async function stamp(j){
+  const L={...j.L},sg=sig(L),q0=S.q,cc={};await prep(L);const blob=j.file||await(await fetch(j.src)).blob();
+  const f=await facts(blob),px=f.w*f.h*f.fps;
+  // enough bits for this size and speed, and always more than the source had
+  const bits=q=>Math.round(Math.min(90e6,q==='small'?Math.max(f.bps*1.1,px*.05,1.5e6):Math.max(f.bps*1.6,px*.12,5e6)));
+  const w=f.w-f.w%2,h=f.h-f.h%2;let codec=null,rate=bits(q0);
+  pickCodec:for(const c of['avc','hevc'])for(const b of[rate,rate*.6])if(await MB.canEncodeVideo(c,{width:w,height:h,bitrate:Math.round(b),frameRate:Math.round(f.fps)}).catch(()=>false)){codec=c;rate=Math.round(b);break pickCodec}
+  if(!codec)throw Error('size');   // never shrink the picture quietly
+  // long videos go to disk when the browser allows it, so that a phone does not run out of memory
+  const n=rate*f.dur/8,disk=n>120e6?await onDisk(n).catch(()=>null):null,target=disk?new MB.StreamTarget(disk.w,{chunked:true}):new MB.BufferTarget();try{
+  const output=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:disk?false:'in-memory'}),target});
+  let cv=null,g=null;
+  const conv=await MB.Conversion.init({input:f.i,output,showWarnings:false,video:t=>t.id!==f.v.id?{discard:true}:{codec,forceTranscode:true,allowRotationMetadata:false,bitrate:rate,keyFrameInterval:2,processedWidth:w,processedHeight:h,
+    process(q){if(!cv){cv=new OffscreenCanvas(w,h);g=cv.getContext('2d',{alpha:false})}q.draw(g,0,0,w,h);paint(g,w,h,L,q.timestamp,f.dur,cc);return cv}}});
+  if(!conv.isValid)throw Error('codec');
+  const t0=performance.now();stop=()=>conv.cancel();conv.onProgress=p=>{j.p=p;if(j.bar)j.bar.value=p;const left=p>.04?Math.round((performance.now()-t0)/p*(1-p)/1000):0;say(`${j.title}: ${Math.round(p*100)}%${left>3?`, taqreeban ${left>90?Math.round(left/60)+' minute':left+' second'} baqi`:''}`)};
+  if(busy==='stop')throw Error('stop');await conv.execute();const out=disk?await disk.f.getFile():new Blob([target.buffer],{type:'video/mp4'});
+  const c=await facts(out);if(Math.abs(c.w-f.w)>1||Math.abs(c.h-f.h)>1)throw Error('size');
+  j.out=wh(c.w,c.h)+', '+Math.round(c.fps)+' fps';j.dur=f.dur;j.fn=fileName(j.title,L);j.sig=sg;j.done=out;j.disk=disk;j.p=null}catch(e){disk&&disk.drop();throw e}}
+$('go').onclick=async()=>{
+  if(busy){stop&&stop();busy='stop';return}
+  if(!('VideoEncoder'in window)){say('Is browser mein video nahi ban sakti. Naya Chrome, Edge ya Safari istemal karein.');return}
+  const no=jobs.find(j=>!j.L.name&&!j.L.logo);if(no){pick(no.id);say('Pehle naam likhein ya logo lagayein.');$('name').focus();return}
+  busy=true;let ok=0,lock=null;try{lock=await navigator.wakeLock.request('screen')}catch{}stop=null;for(const j of jobs){free(j);j.err='';j.p=0}draw();
+  for(const j of jobs){if(busy==='stop')break;try{await stamp(j);ok++}catch(e){j.p=null;if(busy!=='stop')j.err=e.message==='net'?'Internet nahi mila. Net on kar ke dobara dabayein.':e.name==='QuotaExceededError'||e.name==='RangeError'?'Phone mein jagah kam hai. Kuch files hata kar ya chhoti video se dobara karein.':e.message==='gone'?'Logo ya font nahi mila. Dobara lagayein.':e.message==='size'?'Yeh phone itni bari resolution mein video nahi bana sakta, is liye maine quality kam karne ke bajaye rok diya. Naye phone ya computer par karein.':e.message==='codec'||e.message==='novideo'?'Yeh video is browser mein nahi khulti. MP4 mein bana kar dobara daalein.':'Yeh video nahi ban saki. Page dobara khol kar koshish karein.'}list()}
+  try{lock&&lock.release()}catch{}const s=busy==='stop';busy=false;for(const j of jobs)j.p=null;draw();say(s?'Kaam rok diya.':ok===jobs.length?'Tayyar. Upar list mein Save karein dabayein.':`${ok} video tayyar hui, baqi mein masla aaya.`)};
+const fileName=(t,L)=>t.replace(/\.[^.]+$/,'')+' - '+((L.name||'logo').replace(/[^\p{L}\p{N} _-]/gu,'').trim()||'watermark')+'.mp4';
+const asFile=j=>new File([j.done],j.fn,{type:'video/mp4'});
+function canShare(j){try{return!!navigator.canShare&&navigator.canShare({files:[asFile(j)]})}catch{return false}}
+async function share(j){try{await navigator.share({files:[asFile(j)]})}catch(e){if(e.name!=='AbortError')say('Yahan se bhejna nahi hua. Save karein dabayein, phir gallery se bhejein.')}}
+async function give(j){j.saved=Date.now();
+  if(claudeFrame){if(!dl){say('Yahan se save nahi ho sakta. Isay apni website wale link se kholein.');return}
+    try{await dl.save({filename:j.fn,data:j.done});say('Save ho gayi.')}catch(e){say(e&&e.code==='declined'?'Save nahi ki gayi. Dobara Save karein dabayein.':e&&e.code==='host_unavailable'?'Yeh app file save nahi kar sakti. Page ko Chrome ya computer par kholein.':'Abhi save nahi hui, thori der baad dobara dabayein.')}return}
+  if(IOS&&canShare(j)){say('Khulne wale menu mein Save Video dabayein, video Photos mein aa jayegi.');return share(j)}
+  const u=URL.createObjectURL(j.done),a=el('a',{href:u,download:j.fn});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);say('Save ho gayi. Gallery ya Downloads mein dekhein.')}
+window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
+const boot=d=>{if(d&&d.L){Object.assign(S,d);jobs[0].L={...S.L}}if(matchMedia('(min-width:760px)').matches)for(const e of document.querySelectorAll('details'))e.open=true;requestAnimationFrame(()=>setTimeout(()=>{draw();loop()})); // the page shows first, the buttons fill in right after
+  const rest=()=>{if(!vid.src){vid.src=job().src;vid.play().catch(()=>{})}lib().catch(()=>{});
+    if(kept)tidy().catch(()=>{});sweep().catch(()=>{});
+    if(!claudeFrame&&'serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{})};
+  document.readyState==='complete'?rest():addEventListener('load',()=>setTimeout(rest,60),{once:true})};
+window.claude?.hot?.snapshot?.(()=>S);window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
